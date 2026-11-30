@@ -1,58 +1,62 @@
 # OBS Linux Capture Card
 
-An OBS source for Linux combining V4L2 video and USB audio, with Activate/Deactivate controls in the source toolbar and properties.
+An OBS Studio source for Linux that brings V4L2 video and USB audio from a capture card into a single source.
 
-## Install
+- 🎥 Capture video and audio together, with automatic audio matching by USB identity.
+- 🎛️ Activate or deactivate both from the source toolbar or Properties.
+- 🔄 Reopen capture automatically after a USB reconnect or when video frames stall.
 
-Requires `just`, Flatpak OBS (`com.obsproject.Studio`), and its matching Freedesktop SDK. The build script reports how to install a missing SDK.
+**Source toolbar**
+
+[![OBS source toolbar for Capture card, with a Deactivate button next to Filters](docs/screenshots/source-toolbar.png)](docs/screenshots/source-toolbar.png)
+
+**Source Properties**
+
+[![OBS capture card Properties showing video and audio selection, format settings, capture status, and recovery controls](docs/screenshots/source-properties.png)](docs/screenshots/source-properties.png)
+
+## How to install
+
+The installer targets Flatpak OBS Studio (`com.obsproject.Studio`) on Linux. Install `just`, OBS, and the Freedesktop SDK used by your OBS installation. If the SDK is missing, the build prints the command to install it.
+
+From the project directory, run:
 
 ```sh
-just install    # Build, test, and install for the current user
+just install
 ```
 
-Restart OBS, then add **Linux Capture Card (Audio + Video)**. Select your video device; audio is matched automatically by USB identity or can be selected manually. Remove any previous sources using the same card to avoid device conflicts and duplicate audio.
+This builds against your installed OBS, runs the tests, and installs the plugin for your user. Restart OBS after installation. To remove the plugin, run `just uninstall` and restart OBS again.
 
-Capture automatically reopens the configured stable device after USB disconnects or device-node replacement. If video timestamps stop advancing for five seconds, it retries at most once every ten seconds. Manually deactivated sources stay off; hiding a source does not release the device.
+## How to use it
 
-The toolbar shows **Stopping…** or **Starting…** until backend cleanup or startup finishes. Properties report **receiving frames** only when a new frame timestamp was observed within the last two seconds. **Restart capture** is available for manual recovery after HDMI signal changes.
+1. Release the card in any existing OBS sources to avoid device conflicts and duplicate audio.
+2. In **Sources**, click **+** and add **Linux Capture Card (Audio + Video)**.
+3. Select your card under **Video device (stable path)**. Leave **Audio device** on **Automatic** to match the card by USB identity. If no unique match is found, select the audio input manually. Choose **No audio** for video-only capture.
+4. Select the source and click **Deactivate** to release the card. Click **Activate** to resume capture. If the toolbar button is missing, use **Properties**. Hiding the source keeps the card open.
 
-OBS logs include recovery reasons and timings for lifecycle queue waits, audio callback removal, backend reference release, the OBS destruction barrier, and backend creation.
+## Troubleshooting
+
+If video freezes after an HDMI signal change, open **Properties** and click **Restart capture** while the source is active. **Refresh devices and status** updates the device list and shows whether OBS has seen a new video frame timestamp in the past two seconds.
+
+The plugin detects a stall after five seconds without a new frame timestamp and retries a stalled device at most once every ten seconds. It also reopens the saved device when it returns after a USB disconnect. A manually deactivated source stays off.
+
+If capture still fails, collect diagnostics on the host before unplugging the card. Use the `/dev/v4l/by-id/` path shown in **Properties** in place of the example:
+
+```sh
+just diagnose /dev/v4l/by-id/usb-YOUR-CARD-video-index0 > capture-diagnostics.txt
+```
+
+The report collects USB and power-management information, device ownership, kernel events, and capture-related OBS logs. You can run it during capture. Review device identifiers and local paths before sharing the report.
+
+For repeatable HDMI failures, try the same input or power change with OBS's **Video Capture Device (V4L2)** source. Keep USB connected, use the same format, resolution, and frame rate, and give each source exclusive access to the card during its test. Note the trigger and collect diagnostics right after a failure. If both sources fail, the card, USB connection, or driver may be involved. A V4L2 `ENODEV` error can occur even when the device path still exists, and a USB reconnect may restore capture.
 
 ## Development
 
+Run `just build` to build the plugin and run the frame-health, lifecycle, and toolbar tests. After building, release the card in OBS and run the hardware smoke test:
+
 ```sh
-just build     # Build and run frame-health, USB lifecycle, and toolbar tests
-just uninstall # Uninstall; restart OBS afterwards
+just smoke /dev/v4l/by-id/usb-YOUR-CARD-video-index0
 ```
 
-For an optional hardware test, close other sources using the card, then run `just smoke /dev/v4l/by-id/<device>-video-index0`.
+## Licence
 
-## Investigating signal-loss failures
-
-Before reconnecting a failed card, run
-`just diagnose /dev/v4l/by-id/<device>-video-index0 > capture-diagnostics.txt`.
-This reads USB topology, power-management counters, device ownership, recent
-kernel events, and capture-related OBS logs without opening or resetting capture.
-Run it on the host; a sandbox may hide device nodes or kernel events.
-Reports contain local paths and device identifiers; review before sharing.
-
-Recovery logs include the monotonic timestamp, frame age (`-1` means no frame
-observed), device-node identity, and lifecycle request reason. These help establish
-whether a USB failure preceded a plugin restart. Creating a backend object does
-not prove that its capture thread successfully started.
-
-For HDMI-transition failures, compare the same console power/input change with
-this plugin and OBS's standard **Video Capture Device (V4L2)** source, using the
-same format, size, and frame rate. Deactivate this plugin before opening the
-standard source, and release the standard source before reactivating the plugin.
-Keep USB connected during the comparison. Record the trigger and time, and collect
-diagnostics immediately after a failure. If both fail, investigate the card,
-USB connection, and kernel driver; if only this plugin fails repeatedly, compare
-its lifecycle logs. A successful single trial does not establish reliability.
-
-An `ENODEV` ("No such device") failure while queuing buffers can occur even when
-the device node still exists. A USB reconnect can recover a state that reopening
-the V4L2 source cannot. Automatic USB resets and persistent power-management
-changes are not performed by this plugin.
-
-License: [AGPL-3.0-only](LICENSE).
+[AGPL-3.0-only](LICENSE).
