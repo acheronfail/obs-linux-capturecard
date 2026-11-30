@@ -57,6 +57,10 @@ Run `just build` to build the plugin and run the frame-health, lifecycle, and to
 just smoke /dev/v4l/by-id/usb-YOUR-CARD-video-index0
 ```
 
+## Related projects
+
+For other small OBS Studio plugins, including Live Reminder, see [OBS Linux Utils](https://github.com/acheronfail/obs-linux-utils).
+
 ## Licence
 
 [AGPL-3.0-only](LICENSE).
